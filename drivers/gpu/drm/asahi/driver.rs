@@ -947,6 +947,8 @@ impl AsahiPlatformDriver {
                 _device: reg.device().into(),
                 _reg: reg,
                 g17: None,
+                legacy: None,
+                asc: None,
                 m3: None,
                 #[cfg(CONFIG_DRM_ASAHI_G14_V27_2)]
                 g14_v27_2: None,
