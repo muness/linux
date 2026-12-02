@@ -271,7 +271,9 @@ unsafe fn sleep_data<'a>(dev: *mut bindings::device) -> &'a AsahiPlatformDriverD
     unsafe { &*bindings::dev_get_drvdata(dev).cast() }
 }
 
-/// Runs before any device suspends, so the GPU goes first and work still in flight can finish.
+/// Runs before any device suspends. G17 stops its firmware here, so that GPU goes first and work
+/// still in flight can finish. The legacy GPU's firmware is idled later, in [`sleep_late`], unless
+/// `g14_s2r_idle_late=0` asks for it here.
 unsafe extern "C" fn sleep_prepare(dev: *mut bindings::device) -> core::ffi::c_int {
     // SAFETY: Called by the PM core.
     let data = unsafe { sleep_data(dev) };
@@ -294,9 +296,32 @@ unsafe extern "C" fn sleep_prepare(dev: *mut bindings::device) -> core::ffi::c_i
     } else if unsafe { apple_sleep_dry_run() } {
         0
     } else if let Some(gpu) = data.legacy.as_ref() {
+        // Idled in suspend_late instead: a sleep cancelled in the device phase then never
+        // touches the firmware, which doesn't come back from an idle with its power kept.
+        if crate::module_parameters::g14_s2r_idle_late.value() != 0 {
+            return 0;
+        }
         kernel::error::from_result(|| gpu.sleep_prepare().map(|_| 0))
     } else {
         EBUSY.to_errno()
+    }
+}
+
+/// Runs after every device's suspend callback: the legacy GPU's firmware is idled here.
+unsafe extern "C" fn sleep_late(dev: *mut bindings::device) -> core::ffi::c_int {
+    // SAFETY: Reads a global flag word.
+    if !unsafe { bindings::pm_suspend_via_firmware() }
+        || crate::module_parameters::g14_s2r_idle_late.value() == 0
+    // SAFETY: Reads a flag the sleep driver sets before any device's prepare.
+        || unsafe { apple_sleep_dry_run() }
+    {
+        return 0;
+    }
+    // SAFETY: Called by the PM core.
+    let data = unsafe { sleep_data(dev) };
+    match data.legacy.as_ref() {
+        Some(gpu) => kernel::error::from_result(|| gpu.sleep_prepare().map(|_| 0)),
+        None => 0,
     }
 }
 
@@ -379,6 +404,7 @@ unsafe extern "C" fn sleep_complete(dev: *mut bindings::device) {
 static SLEEP_OPS: SleepOps = SleepOps(bindings::dev_pm_ops {
     prepare: Some(sleep_prepare),
     complete: Some(sleep_complete),
+    suspend_late: Some(sleep_late),
     suspend_noirq: Some(sleep_suspend_noirq_driver),
     resume_noirq: Some(sleep_resume_noirq),
     // SAFETY: All-zero is the absence of every other callback.
