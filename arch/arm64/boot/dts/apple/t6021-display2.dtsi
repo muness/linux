@@ -38,6 +38,13 @@
 
 &{/soc} {
 
+	/* The power words of dcpext2 and dcpext3: the Max's south PMGR block */
+	dcpext_south_power: display-power@28e680000 {
+		compatible = "apple,t6020-display-power", "apple,t8103-display-power";
+		reg = <0x2 0x8e680000 0x0 0x8000>;
+		reg-names = "ps";
+	};
+
 	dispext2_dart: iommu@48d304000 {
 		compatible = "apple,t6020-dart", "apple,t8110-dart";
 		reg = <0x4 0x8d304000 0x0 0x4000>;
@@ -93,6 +100,7 @@
 		resets = <&ps_dispext2_cpu0>;
 		clocks = <&clk_dispext2>;
 		apple,dcp-index = <3>;
+		apple,display-power = <&dcpext_south_power>;
 		status = "okay";
 		apple,connector-type = "USB-C";
 		apple,dptx-phy = <1>;
@@ -202,6 +210,7 @@
 		resets = <&ps_dispext3_cpu0>;
 		clocks = <&clk_dispext3>;
 		apple,dcp-index = <4>;
+		apple,display-power = <&dcpext_south_power>;
 		status = "okay";
 		apple,connector-type = "USB-C";
 		apple,dptx-phy = <1>;
