@@ -993,6 +993,13 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 	writel(0, s->wdt + WDT_WD1_COUNT);
 }
 
+/* TEST: apple_sleep.t_commit_mask=0 leaves the commit words with nothing between them */
+static void t6020_commit_mask_all(void)
+{
+	if (READ_ONCE(sleep_t_commit_mask))
+		aic_sleep_mask_all();
+}
+
 /* The mailbox's resume address, just written, to DRAM past the caches */
 static void t6020_sleep_pre_commit(struct apple_sleep *s)
 {
@@ -1127,7 +1134,8 @@ static void t6020_deep_wfi_arm(void)
 	cyc &= ~(T8103_CYC_WFI_MODE | T8103_CYC_IRQ_MODE | T8103_CYC_FIQ_MODE);
 	cyc |= FIELD_PREP(T8103_CYC_WFI_MODE, 3) | T8103_CYC_DISABLE_WFI_RET;
 	/* TEST: the boot core too, as the J414c's working entry (aura's cpu_sleep(true)) has it */
-	cyc |= FIELD_PREP(T8103_CYC_IRQ_MODE, 2) | FIELD_PREP(T8103_CYC_FIQ_MODE, 2);
+	if (!boot || READ_ONCE(sleep_t_boot_irq2))
+		cyc |= FIELD_PREP(T8103_CYC_IRQ_MODE, 2) | FIELD_PREP(T8103_CYC_FIQ_MODE, 2);
 
 	if (boot) {
 		struct apple_sleep *s = apple_sleep;
@@ -1144,6 +1152,8 @@ static void t6020_deep_wfi_arm(void)
 		for (i = 0; i < ARRAY_SIZE(t6020_wfi_ready); i++)
 			if (atomic_read_acquire(&t6020_wfi_ready[i].ready))
 				ready |= BIT(i);
+		if (!READ_ONCE(sleep_t_cpu_notes))
+			goto off;
 		sleep_note_at(s, 9, ready & 0xff);
 		sleep_note_at(s, 10, ready >> 8);
 		sleep_note_at(s, 11, s->cpus_stop_ret ? 0xee : 0x01);
@@ -1154,6 +1164,7 @@ static void t6020_deep_wfi_arm(void)
 		sleep_note_at(s, 16, readl(s->cluster + T6020_CLUSTER_P0) & 0xff);
 		sleep_note_at(s, 17, readl(s->cluster + T6020_CLUSTER_P1) & 0xff);
 		sleep_note(s, 0x68);
+off:		;
 	} else if (last) {
 		u32 siblings = READ_ONCE(t6020_wfi_expected) &
 			       GENMASK(cluster * T6020_CORES + T6020_CORES - 1,
@@ -1375,7 +1386,7 @@ static const struct apple_sleep_ops t6020_sleep_ops = {
 	.deep_wfi_arm = t6020_deep_wfi_arm,
 	.resume = t8103_resume_stub,
 	/* TEST: every line masked again between the commit words, as the tree this was rewritten from */
-	.aic_mask_all = aic_sleep_mask_all,
+	.aic_mask_all = t6020_commit_mask_all,
 	.aic_ack = aic_sleep_ack,
 	.aic_restore = aic_sleep_restore,
 	.map_regs = t6020_sleep_map_regs,

@@ -1250,6 +1250,17 @@ static u8 sleep_note_tag;
 module_param_named(note_tag, sleep_note_tag, byte, 0644);
 MODULE_PARM_DESC(note_tag, "TEST: noted in PMU scratch at each sleep's start");
 
+/* TEST: the T6020 entry's differences from this profile as first written, one switch each */
+static bool sleep_t_commit_mask = true;
+module_param_named(t_commit_mask, sleep_t_commit_mask, bool, 0644);
+MODULE_PARM_DESC(t_commit_mask, "TEST T6020: dsb and AIC mask-all between the two commit words");
+static bool sleep_t_boot_irq2 = true;
+module_param_named(t_boot_irq2, sleep_t_boot_irq2, bool, 0644);
+MODULE_PARM_DESC(t_boot_irq2, "TEST T6020: CYC_OVRD IRQ/FIQ mode 2 on the boot core's last WFI (0: mode 0)");
+static bool sleep_t_cpu_notes = true;
+module_param_named(t_cpu_notes, sleep_t_cpu_notes, bool, 0644);
+MODULE_PARM_DESC(t_cpu_notes, "TEST T6020: note the CPU side over SPMI after the commit words");
+
 static void sleep_note(struct apple_sleep *s, u8 step);
 static void sleep_note_at(struct apple_sleep *s, u8 off, u8 val);
 static int sleep_ps_restore(void __iomem *reg, u32 saved);
@@ -6029,7 +6040,8 @@ static int apple_sleep_commit(unsigned long unused)
 	dsb(sy);
 
 	writel(1, s->commit);
-	dsb(sy);
+	if (READ_ONCE(sleep_t_commit_mask))
+		dsb(sy);
 
 	/* As on macOS: a raised line would end the last WFI, and the engine waits for it. */
 	s->soc->ops->aic_mask_all();

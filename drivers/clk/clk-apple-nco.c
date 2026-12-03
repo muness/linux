@@ -268,13 +268,17 @@ struct applnco_data {
 	u32 inc2[NCO_MAX_CHANNELS];
 };
 
+/* TEST: 0 leaves the channels alone across a firmware sleep, as before */
+static bool s2r_keep = true;
+module_param(s2r_keep, bool, 0644);
+
 static int applnco_suspend_noirq(struct device *dev)
 {
 	struct applnco_data *data = dev_get_drvdata(dev);
 	unsigned int i;
 
 	data->saved = false;
-	if (!pm_suspend_via_firmware())
+	if (!pm_suspend_via_firmware() || !READ_ONCE(s2r_keep))
 		return 0;
 
 	for (i = 0; i < data->nchannels; i++) {
