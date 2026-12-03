@@ -7859,6 +7859,8 @@ static int apple_sleep_prepare(void)
 	sleep_note_at(s, 2, 0);
 	sleep_note_at(s, 3, ++attempts);
 	sleep_note_at(s, 5, READ_ONCE(sleep_note_tag));
+	/* TEST: aura's wake step (+6): cleared, so one found after a reset is this sleep's */
+	sleep_note_at(s, 6, 0);
 	sleep_note(s, 0x02);
 
 	/* With an encoder's domain linked, genpd has it off once the encoders are. */
