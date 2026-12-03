@@ -1130,8 +1130,30 @@ static void t6020_deep_wfi_arm(void)
 	cyc |= FIELD_PREP(T8103_CYC_IRQ_MODE, 2) | FIELD_PREP(T8103_CYC_FIQ_MODE, 2);
 
 	if (boot) {
+		struct apple_sleep *s = apple_sleep;
+		u32 ready = 0;
+		unsigned int i;
+
 		t6020_wfi_wait(READ_ONCE(t6020_wfi_expected), T6020_WFI_ALL_MS);
 		udelay(T6020_WFI_SETTLE_US);
+		/*
+		 * TEST: the CPU side as the boot core finds it before its own last WFI: which
+		 * cores reported theirs, the held cores' stop, the three CPU power-gate words
+		 * and the three CPU cluster words.
+		 */
+		for (i = 0; i < ARRAY_SIZE(t6020_wfi_ready); i++)
+			if (atomic_read_acquire(&t6020_wfi_ready[i].ready))
+				ready |= BIT(i);
+		sleep_note_at(s, 9, ready & 0xff);
+		sleep_note_at(s, 10, ready >> 8);
+		sleep_note_at(s, 11, s->cpus_stop_ret ? 0xee : 0x01);
+		sleep_note_at(s, 12, readl(t6020_ps_reg(T6020_PS, 0x60)) & 0xff);
+		sleep_note_at(s, 13, readl(t6020_ps_reg(T6020_PS, 0x68)) & 0xff);
+		sleep_note_at(s, 14, readl(t6020_ps_reg(T6020_PS, 0x70)) & 0xff);
+		sleep_note_at(s, 15, readl(s->cluster + T6020_CLUSTER_E) & 0xff);
+		sleep_note_at(s, 16, readl(s->cluster + T6020_CLUSTER_P0) & 0xff);
+		sleep_note_at(s, 17, readl(s->cluster + T6020_CLUSTER_P1) & 0xff);
+		sleep_note(s, 0x68);
 	} else if (last) {
 		u32 siblings = READ_ONCE(t6020_wfi_expected) &
 			       GENMASK(cluster * T6020_CORES + T6020_CORES - 1,
@@ -1352,7 +1374,8 @@ static const u32 t6020_wake_required[] = { 54 };
 static const struct apple_sleep_ops t6020_sleep_ops = {
 	.deep_wfi_arm = t6020_deep_wfi_arm,
 	.resume = t8103_resume_stub,
-	.aic_mask_all = t8112_aic_mask_noop,
+	/* TEST: every line masked again between the commit words, as the tree this was rewritten from */
+	.aic_mask_all = aic_sleep_mask_all,
 	.aic_ack = aic_sleep_ack,
 	.aic_restore = aic_sleep_restore,
 	.map_regs = t6020_sleep_map_regs,

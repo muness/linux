@@ -6029,6 +6029,7 @@ static int apple_sleep_commit(unsigned long unused)
 	dsb(sy);
 
 	writel(1, s->commit);
+	dsb(sy);
 
 	/* As on macOS: a raised line would end the last WFI, and the engine waits for it. */
 	s->soc->ops->aic_mask_all();
@@ -7479,6 +7480,8 @@ static int apple_sleep_prepare(void)
 	sleep_note_at(s, 5, READ_ONCE(sleep_note_tag));
 	/* TEST: aura's wake step (+6): cleared, so one found after a reset is this sleep's */
 	sleep_note_at(s, 6, 0);
+	for (i = 9; i <= 17; i++)
+		sleep_note_at(s, i, 0);
 	sleep_note(s, 0x02);
 
 	/* With an encoder's domain linked, genpd has it off once the encoders are. */
