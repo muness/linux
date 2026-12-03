@@ -891,6 +891,7 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 	t6020.cluster_stuck = 0;
 	t6020_wfi_plan();
 
+	sleep_note(s, 0x80);
 	/* Every power word as the commit finds it, for the wake */
 	for (i = 0; i < ARRAY_SIZE(t6020_ps_words); i++)
 		t6020.ps[i] = readl(t6020_ps_reg(t6020_ps_words[i].bank, t6020_ps_words[i].offset));
@@ -928,6 +929,8 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 		dsb(sy);
 	}
 
+	sleep_note_at(s, 2, t6020.asc_halted);
+	sleep_note(s, 0x81);
 	/* The display complexes and the USB hosts left on, children first */
 	for (i = 0; i < ARRAY_SIZE(t6020_held_off); i++) {
 		void __iomem *reg = t6020_ps_reg(t6020_held_off[i].bank, t6020_held_off[i].offset);
@@ -938,6 +941,8 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 			t6020.held_stuck++;
 	}
 
+	sleep_note_at(s, 2, t6020.held_stuck);
+	sleep_note(s, 0x82);
 	/* AFR unless the always-on side keeps it, then SIO and its CPU without AUTO_ENABLE */
 	t6020.afr = readl(t6020_ps_reg(T6020_PS_GFX, T6020_PSG_AFR));
 	t6020.sio = readl(t6020_ps_reg(T6020_PS_EAST, T6020_PSE_SIO));
@@ -957,6 +962,7 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 				  FIELD_GET(PS_ACTUAL, v) == FIELD_GET(PS_TARGET, t6020.sio_cpu),
 				  1, T6020_PS_POLL_US);
 
+	sleep_note(s, 0x83);
 	/* The ATC complexes, the PCIe root complex, the always-on USB words and the PMP */
 	for (i = 0; i < ARRAY_SIZE(t6020_atc_off); i++)
 		t6020_ps_down(t6020_ps_reg(T6020_PS, t6020_atc_off[i]), &t6020.atc[i],
@@ -999,6 +1005,7 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 		}
 	}
 
+	sleep_note(s, 0x85);
 	/* Every word macOS has off at its commit, last first, twice: children before parents */
 	for (pass = 0; pass < 2; pass++) {
 		u8 stuck = 0;
@@ -1018,6 +1025,8 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 		t6020.off_stuck = stuck;
 	}
 
+	sleep_note_at(s, 2, t6020.off_stuck);
+	sleep_note(s, 0x86);
 	/* T6021: its other external displays down, then the words macOS zeroes there */
 	t6020.south_stuck = 0;
 	if (t6020.max) {
@@ -1037,6 +1046,8 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 		dsb(sy);
 	}
 
+	sleep_note_at(s, 2, t6020.south_stuck);
+	sleep_note(s, 0x87);
 	/* The SoC's fabric under AUTO_ENABLE; SEP too, once its sleep has dropped its floor */
 	t6020.fabric[0] = readl(t6020_ps_reg(T6020_PS, T6020_PS_AFNC1_LW2));
 	t6020.fabric[1] = readl(t6020_ps_reg(T6020_PS_EAST, T6020_PSE_AFNC2_LW1));
@@ -1054,6 +1065,7 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 	}
 	t6020.sep_commit = v;
 
+	sleep_note(s, 0x88);
 	/* The complexes down, E last; the displays' and AVE's settle first */
 	for (i = 0; i < t6020.nclusters; i++) {
 		void __iomem *reg = s->cluster + t6020_cluster_off[i];
@@ -1080,6 +1092,8 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 	for (i = 0; i < ARRAY_SIZE(t6020_clk_mca); i++)
 		t6020.clk_mca[i] = readl(t6020.clk_mux + t6020_clk_mca[i]);
 
+	sleep_note_at(s, 2, t6020.cluster_stuck);
+	sleep_note(s, 0x89);
 	/* The SoC clocks parked, then the PLL to its off mode */
 	for (i = 0; i < ARRAY_SIZE(t6020_clk_park); i++) {
 		void __iomem *reg = t6020.clk_mux + t6020_clk_park[i];
@@ -1095,6 +1109,7 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 	writel(readl(t6020.pll) & ~T6020_PLL_ON, t6020.pll);
 	readl_poll_timeout_atomic(t6020.pll, v, !(v & T6020_PLL_BUSY), 1, T6020_PS_POLL_US);
 
+	sleep_note(s, 0x8a);
 	/* Errors the sleep's own traffic raises, with no handler to take them */
 	for (i = 0; i < t6020.amcc_planes; i++) {
 		t6020.amcc_saved[i][0] = readl(t6020.amcc[i]);
@@ -1131,6 +1146,7 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 	dsb(sy);
 	t8112_write_hid4(pcore, hid4);
 
+	sleep_note(s, 0x8c);
 	/* macOS's memory side: the SLC's ways, the channels, the fabric's errors, the clocks */
 	for (i = 0; i < ARRAY_SIZE(t6020_mem_writes); i++) {
 		const struct t6020_mem_write *w = &t6020_mem_writes[i];
@@ -1145,10 +1161,12 @@ static void t6020_sleep_commit_regs(struct apple_sleep *s)
 	}
 	dsb(sy);
 
+	sleep_note(s, 0x8d);
 	/* The held cores stopped only now, as macOS does after its memory side */
 	s->cpus_stop_ret = spin_table_stop_parked();
 	udelay(2000);
 
+	sleep_note(s, 0x8e);
 	/* The PMU's RTC alarm on its vector, every SPMI notification acknowledged */
 	writel(T8103_SPMI_VEC_RTC, s->spmi + T8103_SPMI_VEC_ACK);
 	writel(t6020.spmi_vec[0] | T8103_SPMI_VEC_RTC, s->spmi + T8103_SPMI_VEC_ENABLE);
@@ -1480,6 +1498,7 @@ static void t6020_sleep_wake(struct apple_sleep *s)
 			writel(t6020.nco_saved[i][0], ch + T6020_NCO_CTRL);
 	}
 
+	sleep_note(s, 0x94);
 pins:
 	s->pins_lost = s->pins_saved_valid;
 	apple_sleep_restore_pins();
@@ -1598,7 +1617,6 @@ static const struct apple_sleep_soc t6020_sleep_soc = {
 	.untested = true,
 	.early_context = true,
 	.commit_stops_cpus = true,
-	.no_pmu_notes = true,
 	.wdt_wd1 = true,
 	.smc_gen1_keys = true,
 	/* What the sequence that woke J414s waits after slpa, as the entry in Aura does */
