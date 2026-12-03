@@ -1126,8 +1126,8 @@ static void t6020_deep_wfi_arm(void)
 	       T8103_ACC_DISABLE_PIO_ON_WFI | T8103_ACC_DEEP_SLEEP;
 	cyc &= ~(T8103_CYC_WFI_MODE | T8103_CYC_IRQ_MODE | T8103_CYC_FIQ_MODE);
 	cyc |= FIELD_PREP(T8103_CYC_WFI_MODE, 3) | T8103_CYC_DISABLE_WFI_RET;
-	if (!boot)
-		cyc |= FIELD_PREP(T8103_CYC_IRQ_MODE, 2) | FIELD_PREP(T8103_CYC_FIQ_MODE, 2);
+	/* TEST: the boot core too, as the J414c's working entry (aura's cpu_sleep(true)) has it */
+	cyc |= FIELD_PREP(T8103_CYC_IRQ_MODE, 2) | FIELD_PREP(T8103_CYC_FIQ_MODE, 2);
 
 	if (boot) {
 		t6020_wfi_wait(READ_ONCE(t6020_wfi_expected), T6020_WFI_ALL_MS);
