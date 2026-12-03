@@ -1281,6 +1281,11 @@ static bool sleep_pmu_notes = true;
 module_param_named(pmu_notes, sleep_pmu_notes, bool, 0644);
 MODULE_PARM_DESC(pmu_notes, "Untested SoC: note each sleep step in PMU scratch, for after a reset");
 
+/* TEST: a byte the test runner sets; .prepare notes it at +5, so a note is known to be this boot's */
+static u8 sleep_note_tag;
+module_param_named(note_tag, sleep_note_tag, byte, 0644);
+MODULE_PARM_DESC(note_tag, "TEST: noted in PMU scratch at each sleep's start");
+
 static void sleep_note(struct apple_sleep *s, u8 step);
 static void sleep_note_at(struct apple_sleep *s, u8 off, u8 val);
 static int sleep_ps_restore(void __iomem *reg, u32 saved);
@@ -5779,7 +5784,7 @@ static void sleep_spmi_sources_report(struct apple_sleep *s)
 
 static bool sleep_notes_on(struct apple_sleep *s)
 {
-	return s && s->spmi && s->soc->derived && !s->soc->no_pmu_notes &&
+	return s && s->spmi && (s->soc->derived || s->soc->untested) && !s->soc->no_pmu_notes &&
 	       READ_ONCE(sleep_pmu_notes);
 }
 
@@ -6365,6 +6370,7 @@ static int apple_sleep_commit(unsigned long unused)
 	if (s->soc->ops->commit_regs) {
 		/* A SoC whose irreversible steps share nothing with the ones below. */
 		s->soc->ops->commit_regs(s);
+		sleep_note(s, 0x67);
 	} else {
 		s->soc->ops->lower_io(s);
 		apple_sleep_arm_wd2(s);
@@ -6923,11 +6929,17 @@ static int apple_sleep_enter_prepare(struct apple_sleep *s)
 			return ret;
 		}
 	}
+	sleep_note(s, 0x10);
 	ret = apple_sleep_refuse(s);
-	if (ret)
+	if (ret) {
+		sleep_note(s, 0x2f);
 		return ret;
-	if (apple_sleep_dry(s))
+	}
+	if (apple_sleep_dry(s)) {
+		sleep_note(s, 0x2e);
 		return apple_sleep_enter_dry(s);
+	}
+	sleep_note(s, 0x40);
 	ret = apple_sleep_cpus_hold(s);
 	late_display = sleep_display_late(s);
 	if (!ret && !late_display) {
@@ -6970,6 +6982,7 @@ static int apple_sleep_enter_prepare(struct apple_sleep *s)
 	}
 	if (ret && s->soc->regions)
 		dev_info(s->dev, "refused at .enter: %s: %d\n", step, ret);
+	sleep_note(s, ret ? 0x2d : 0x43);
 	if (!ret && s->soc->ops->display_stop) {
 		apple_sleep_display_then_gpu(s);
 		if (s->soc->ops->before_enclave)
@@ -6992,9 +7005,11 @@ static int apple_sleep_enter_prepare(struct apple_sleep *s)
 	}
 	/* SEP success belongs to irreversible commitment, never cancellation. */
 	s->entry_committed = true;
+	sleep_note(s, 0x44);
 	/* No returning error path below this point. */
 	if (!s->soc->ops->display_stop)
 		apple_sleep_coprocs_stop(s, true);
+	sleep_note(s, 0x45);
 	/* Its driver's stop ran just above; past the last refusal, a failure goes on. */
 	if (late_display) {
 		ret = s->soc->ops->display_off(s);
@@ -7006,9 +7021,12 @@ static int apple_sleep_enter_prepare(struct apple_sleep *s)
 		sleep_wake_arm(s);
 		s->wake_masks_saved = true;
 	}
+	sleep_note(s, 0x46);
 	s->soc->ops->prepare_regs(s);
 	s->regs_staged = true;
+	sleep_note(s, 0x47);
 	apple_sleep_coprocs_stop(s, false);
+	sleep_note(s, 0x48);
 	if (s->soc->ops->commit_notice) {
 		ret = s->soc->ops->commit_notice(s);
 		if (ret)
@@ -7019,12 +7037,14 @@ static int apple_sleep_enter_prepare(struct apple_sleep *s)
 		if (ret)
 			panic("Apple SMC sleep notice failed after peer stop: %d", ret);
 	}
+	sleep_note(s, 0x49);
 	if (!s->soc->regions)
 		apple_sleep_usb_down(s);
 	s->deep_once = READ_ONCE(sleep_deep_requested);
 	if (s->deep_once)
 		sleep_slp_ddr_set_deep_once(true);
 	s->entry_prepared = true;
+	sleep_note(s, 0x4a);
 	return 0;
 }
 
@@ -7061,7 +7081,9 @@ static int apple_sleep_enter_early(struct apple_sleep *s)
 	if (ret && s->entry_committed)
 		panic("Apple committed sleep returned without physical wake: %d", ret);
 	if (!ret) {
+		sleep_note(s, 0x4f);
 		apple_sleep_return(s);
+		sleep_note(s, 0x50);
 		if (s->deep_once)
 			sleep_slp_ddr_set_deep_once(false);
 	}
@@ -7836,6 +7858,7 @@ static int apple_sleep_prepare(void)
 	sleep_note_at(s, 0, PMU_NOTE_MAGIC);
 	sleep_note_at(s, 2, 0);
 	sleep_note_at(s, 3, ++attempts);
+	sleep_note_at(s, 5, READ_ONCE(sleep_note_tag));
 	sleep_note(s, 0x02);
 
 	/* With an encoder's domain linked, genpd has it off once the encoders are. */
