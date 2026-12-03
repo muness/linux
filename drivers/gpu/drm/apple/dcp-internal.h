@@ -1096,6 +1096,8 @@ struct apple_dcp {
 	bool sleep_v27_unhandled;
 	bool s2r_active;
 	bool s2r_stopped;
+	/* 13.5 firmware idled and its CPU stopped for a deep sleep; resume restarts it warm */
+	bool fw_s2r_warm_stopped;
 	bool s2r_hdmi_irq_disabled;
 	/* DPMS off stopped the firmware and lowered the domains; DPMS on brings them back. */
 	bool dpms_powered_off;
