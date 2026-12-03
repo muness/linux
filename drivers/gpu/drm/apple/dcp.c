@@ -10311,6 +10311,11 @@ static const struct dcp_s2r_layout dcp_s2r_t6020_ext[] = {
 	  .dcp_streams = BIT(5), .disp_streams = BIT(0) | BIT(4) },
 	{ .disp_cpu = 0x2b8, .disp_fe = 0x2b0, .disp_sys = 0x248,
 	  .dcp_streams = BIT(5), .disp_streams = BIT(0) | BIT(4) },
+	/* T6021's third and fourth, in its south power-word block */
+	{ .disp_cpu = 0x1e8, .disp_fe = 0x1e0, .disp_sys = 0x1d0,
+	  .dcp_streams = BIT(5), .disp_streams = BIT(0) | BIT(4) },
+	{ .disp_cpu = 0x238, .disp_fe = 0x230, .disp_sys = 0x220,
+	  .dcp_streams = BIT(5), .disp_streams = BIT(0) | BIT(4) },
 };
 
 /*
